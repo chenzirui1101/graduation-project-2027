@@ -8,3 +8,9 @@
 *.njsproj
 *.sln
 *.sw?
+
+# 本地开发辅助文件
+.shots/
+.tools/
+backend/composer-install.log
+.doc/_txt/
