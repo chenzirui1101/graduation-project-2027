@@ -1,0 +1,25 @@
+# Composer 依赖
+/vendor/
+
+# Laravel 缓存与日志
+/storage/*.key
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/logs/*
+bootstrap/cache/*.php
+
+# 数据库
+*.sqlite
+*.sqlite3
+
+# 环境变量
+.env
+.env.backup
+.env.production
+
+# 测试与本地配置文件
+.phpunit.result.cache
+Homestead.json
+Homestead.yaml
+auth.json
