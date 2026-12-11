@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\AdminAuthenticate;
+use App\Http\Middleware\AdminPermission;
 use App\Http\Middleware\AuthenticateToken;
 use App\Support\ApiResponse;
 use Illuminate\Foundation\Application;
@@ -18,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
             'token.auth' => AuthenticateToken::class,
+            'admin.auth' => AdminAuthenticate::class,
+            'admin.perm' => AdminPermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -1,0 +1,342 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<link rel="stylesheet" type="text/css" href="static/h-ui/css/H-ui.min.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/H-ui.admin.css">
+<link rel="stylesheet" type="text/css" href="lib/Hui-iconfont/1.0.8/iconfont.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/skin/default/skin.css" id="skin">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/style.css">
+<title>商品管理</title>
+</head>
+<body>
+<nav class="breadcrumb"><i class="Hui-iconfont">&#xe67f;</i> 首页 <span class="c-gray en">&gt;</span> 商品管理 <a class="btn btn-success radius r" style="line-height:1.6em;margin-top:3px" href="javascript:location.replace(location.href);" title="刷新"><i class="Hui-iconfont">&#xe68f;</i></a></nav>
+<div class="page-container">
+  <div class="text-c mb-20">
+    <input type="text" id="keyword" class="input-text radius" placeholder="商品名称" style="width:200px;">
+    <span class="select-box radius" style="width:170px;">
+      <select id="filterCategory" class="select"><option value="">全部分类</option></select>
+    </span>
+    <span class="select-box radius" style="width:130px;">
+      <select id="filterStatus" class="select"><option value="">全部状态</option><option value="1">已上架</option><option value="0">已下架</option></select>
+    </span>
+    <button type="button" id="searchBtn" class="btn btn-success radius"><i class="Hui-iconfont">&#xe665;</i> 搜索</button>
+  </div>
+  <div class="cl pd-5 bg-1 bk-gray mt-20">
+    <span class="l"><a href="javascript:;" id="addBtn" class="btn btn-primary radius"><i class="Hui-iconfont">&#xe600;</i> 添加商品</a></span>
+    <span class="r">共有商品：<strong id="totalText">0</strong> 件</span>
+  </div>
+  <div class="mt-20">
+    <table class="table table-border table-bordered table-bg table-hover">
+      <thead>
+        <tr class="text-c">
+          <th width="60">ID</th>
+          <th width="90">主图</th>
+          <th>商品名称</th>
+          <th width="120">分类</th>
+          <th width="90">价格</th>
+          <th width="80">库存</th>
+          <th width="80">销量</th>
+          <th width="80">状态</th>
+          <th width="70">排序</th>
+          <th width="220">操作</th>
+        </tr>
+      </thead>
+      <tbody id="goodsBody">
+        <tr><td colspan="10" class="text-c c-gray">加载中...</td></tr>
+      </tbody>
+    </table>
+    <div id="pager" class="text-c mt-20"></div>
+  </div>
+</div>
+
+<script type="text/javascript" src="lib/jquery/1.9.1/jquery.min.js"></script>
+<script type="text/javascript" src="lib/layer/2.4/layer.js"></script>
+<script type="text/javascript" src="static/h-ui/js/H-ui.min.js"></script>
+<script type="text/javascript" src="static/h-ui.admin/js/H-ui.admin.js"></script>
+<script type="text/javascript" src="js/common.js"></script>
+<script type="text/javascript">
+$(function () {
+  if (!Admin.requireLogin()) {
+    return;
+  }
+
+  var page = 1;
+  var pageSize = 15;
+  var keyword = '';
+  var categoryId = '';
+  var status = '';
+  var categories = [];
+  var canSave = Admin.hasPerm('goods.save');
+  var canStatus = Admin.hasPerm('goods.status');
+  var canDelete = Admin.hasPerm('goods.delete');
+
+  if (!canSave) {
+    $('#addBtn').remove();
+  }
+
+  function loadCategories() {
+    Admin.get('/categories', {}, function (data) {
+      categories = data.list || [];
+      var $filter = $('#filterCategory');
+
+      $.each(categories, function (i, category) {
+        var prefix = category.parent_id === null ? '' : '　└ ';
+        $filter.append('<option value="' + category.id + '">' + prefix + Admin.escape(category.name) + '</option>');
+      });
+    });
+  }
+
+  function load() {
+    Admin.get('/goods', {
+      page: page,
+      page_size: pageSize,
+      keyword: keyword,
+      category_id: categoryId,
+      is_on_sale: status
+    }, function (data) {
+      var items = data.items || [];
+      var $body = $('#goodsBody').empty();
+
+      $('#totalText').text(data.total);
+
+      if (!items.length) {
+        $body.html('<tr><td colspan="10" class="text-c c-gray">暂无商品</td></tr>');
+      }
+
+      $.each(items, function (i, item) {
+        var actions = '';
+
+        if (canSave) {
+          actions += '<a href="javascript:;" class="btn btn-default radius size-S" data-edit="' + item.id + '">编辑</a> ';
+        }
+
+        if (canStatus) {
+          actions += '<a href="javascript:;" class="btn btn-primary radius size-S" data-status="' + item.id + '" data-on-sale="' + (item.is_on_sale ? 1 : 0) + '">' + (item.is_on_sale ? '下架' : '上架') + '</a> ';
+        }
+
+        if (canDelete) {
+          actions += '<a href="javascript:;" class="btn btn-danger radius size-S" data-delete="' + item.id + '">删除</a>';
+        }
+
+        var statusHtml = item.is_on_sale
+          ? '<span class="label label-success radius">已上架</span>'
+          : '<span class="label label-default radius">已下架</span>';
+
+        var $tr = $('<tr class="text-c"></tr>');
+        $tr.append('<td>' + item.id + '</td>');
+        $tr.append('<td><img src="' + Admin.escape(item.image) + '" style="width:70px;height:50px;object-fit:cover;border:1px solid #e3e3e3;"></td>');
+        $tr.append('<td class="text-l">' + Admin.escape(item.name) + '</td>');
+        $tr.append('<td>' + Admin.escape(item.category_name || '-') + '</td>');
+        $tr.append('<td>￥' + Number(item.price).toFixed(2) + '</td>');
+        $tr.append('<td>' + item.num + '</td>');
+        $tr.append('<td>' + item.sales + '</td>');
+        $tr.append('<td>' + statusHtml + '</td>');
+        $tr.append('<td>' + item.sort + '</td>');
+        $tr.append('<td>' + actions + '</td>');
+        $body.append($tr);
+      });
+
+      Admin.renderPager('#pager', data.total, data.page, data.page_size, function (next) {
+        page = next;
+        load();
+      });
+    });
+  }
+
+  function categoryOptions(selectedId) {
+    var html = '<option value="">请选择分类</option>';
+
+    $.each(categories, function (i, category) {
+      var prefix = category.parent_id === null ? '' : '　└ ';
+      var selected = Number(selectedId) === category.id ? ' selected' : '';
+      html += '<option value="' + category.id + '"' + selected + '>' + prefix + Admin.escape(category.name) + '</option>';
+    });
+
+    return html;
+  }
+
+  function openForm(id) {
+    var html = '<div style="padding:20px 20px 0 0;">'
+      + '<form class="form form-horizontal" id="goodsForm">'
+      + '<div class="row cl"><label class="form-label col-xs-2"><span class="c-red">*</span> 商品名称：</label><div class="formControls col-xs-9"><input type="text" id="gName" class="input-text radius" maxlength="120" placeholder="请输入商品名称"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-2"><span class="c-red">*</span> 商品分类：</label><div class="formControls col-xs-4"><span class="select-box radius"><select id="gCategory" class="select"></select></span></div>'
+      + '<label class="form-label col-xs-2">排序：</label><div class="formControls col-xs-3"><input type="number" id="gSort" class="input-text radius" value="0" min="0"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-2"><span class="c-red">*</span> 价格：</label><div class="formControls col-xs-4"><input type="number" id="gPrice" class="input-text radius" min="0" step="0.01" value="0.00"></div>'
+      + '<label class="form-label col-xs-2"><span class="c-red">*</span> 库存：</label><div class="formControls col-xs-3"><input type="number" id="gNum" class="input-text radius" min="0" value="0"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-2">状态：</label><div class="formControls col-xs-4"><span class="select-box radius"><select id="gStatus" class="select"><option value="1">上架</option><option value="0">下架</option></select></span></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-2"><span class="c-red">*</span> 主图：</label><div class="formControls col-xs-9"><input type="text" id="gImage" class="input-text radius" readonly placeholder="点击“从图库选择”"><div class="mt-10"><a href="javascript:;" id="pickMainImage" class="btn btn-default radius size-S">从图库选择</a></div><div id="mainImagePreview" class="mt-10"></div></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-2">商品相册：</label><div class="formControls col-xs-9"><a href="javascript:;" id="addAlbumImage" class="btn btn-default radius size-S">添加图片</a><div id="albumBox" class="mt-10"></div></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-2">商品详情：</label><div class="formControls col-xs-9"><textarea id="gContent" class="textarea radius" rows="8" placeholder="支持 HTML 内容"></textarea></div></div>'
+      + '</form></div>';
+
+    var album = [];
+
+    var index = layer.open({
+      type: 1,
+      title: id ? '编辑商品' : '添加商品',
+      area: ['860px', '640px'],
+      content: html,
+      btn: ['保存', '取消'],
+      yes: function () {
+        var name = $.trim($('#gName').val());
+        var category = $('#gCategory').val();
+        var image = $('#gImage').val();
+
+        if (!name) {
+          layer.msg('请输入商品名称', { icon: 5 });
+          return;
+        }
+
+        if (!category) {
+          layer.msg('请选择商品分类', { icon: 5 });
+          return;
+        }
+
+        if (!image) {
+          layer.msg('请选择商品主图', { icon: 5 });
+          return;
+        }
+
+        var payload = {
+          category_id: category,
+          name: name,
+          image: image,
+          price: $('#gPrice').val() || 0,
+          num: parseInt($('#gNum').val(), 10) || 0,
+          is_on_sale: $('#gStatus').val(),
+          sort: parseInt($('#gSort').val(), 10) || 0,
+          content: $('#gContent').val(),
+          album: album
+        };
+
+        if (id) {
+          payload.id = id;
+        }
+
+        Admin.post('/goods/save', payload, function () {
+          layer.close(index);
+          layer.msg('保存成功', { icon: 1 });
+          load();
+        });
+      }
+    });
+
+    $('#gCategory').html(categoryOptions(null));
+
+    function renderMainImage() {
+      var src = $('#gImage').val();
+      $('#mainImagePreview').html(src ? '<img src="' + Admin.escape(src) + '" style="width:140px;height:100px;object-fit:cover;border:1px solid #e3e3e3;">' : '');
+    }
+
+    function renderAlbum() {
+      var $box = $('#albumBox').empty();
+
+      if (!album.length) {
+        $box.html('<span class="c-gray">暂无相册图片</span>');
+        return;
+      }
+
+      $.each(album, function (i, path) {
+        var $item = $('<div style="display:inline-block;width:110px;margin:0 10px 10px 0;text-align:center;vertical-align:top;"></div>');
+        $item.append('<img src="' + Admin.escape(path) + '" style="width:100px;height:70px;object-fit:cover;border:1px solid #e3e3e3;">');
+        $item.append('<div><a href="javascript:;" class="btn btn-danger radius size-S mt-5" data-remove="' + i + '">移除</a></div>');
+        $box.append($item);
+      });
+    }
+
+    $('#pickMainImage').on('click', function () {
+      Admin.pickGallery(function (path) {
+        $('#gImage').val(path);
+        renderMainImage();
+      });
+    });
+
+    $('#addAlbumImage').on('click', function () {
+      Admin.pickGallery(function (path) {
+        album.push(path);
+        renderAlbum();
+      });
+    });
+
+    $('#albumBox').on('click', '[data-remove]', function () {
+      album.splice(parseInt($(this).attr('data-remove'), 10), 1);
+      renderAlbum();
+    });
+
+    renderAlbum();
+    renderMainImage();
+
+    if (id) {
+      Admin.get('/goods/show', { id: id }, function (data) {
+        $('#gName').val(data.name);
+        $('#gCategory').html(categoryOptions(data.category_id));
+        $('#gPrice').val(data.price);
+        $('#gNum').val(data.num);
+        $('#gSort').val(data.sort);
+        $('#gStatus').val(data.is_on_sale ? '1' : '0');
+        $('#gImage').val(data.image);
+        $('#gContent').val(data.content || '');
+        album = data.album || [];
+        renderMainImage();
+        renderAlbum();
+      });
+    }
+  }
+
+  $('#searchBtn').on('click', function () {
+    keyword = $.trim($('#keyword').val());
+    categoryId = $('#filterCategory').val();
+    status = $('#filterStatus').val();
+    page = 1;
+    load();
+  });
+
+  $('#keyword').on('keydown', function (e) {
+    if (e.keyCode === 13) {
+      $('#searchBtn').trigger('click');
+    }
+  });
+
+  $('#addBtn').on('click', function () {
+    openForm(null);
+  });
+
+  $('#goodsBody').on('click', '[data-edit]', function () {
+    openForm(parseInt($(this).attr('data-edit'), 10));
+  });
+
+  $('#goodsBody').on('click', '[data-status]', function () {
+    var id = $(this).attr('data-status');
+    var onSale = $(this).attr('data-on-sale') === '1' ? 0 : 1;
+    var text = onSale ? '上架' : '下架';
+
+    layer.confirm('确认要' + text + '该商品吗？', function (index) {
+      Admin.post('/goods/status', { id: id, is_on_sale: onSale }, function () {
+        layer.close(index);
+        layer.msg(text + '成功', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  $('#goodsBody').on('click', '[data-delete]', function () {
+    var id = $(this).attr('data-delete');
+    layer.confirm('删除后商品将进入回收站，确认删除吗？', function (index) {
+      Admin.post('/goods/delete', { id: id }, function () {
+        layer.close(index);
+        layer.msg('已移入回收站', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  loadCategories();
+  load();
+});
+</script>
+</body>
+</html>

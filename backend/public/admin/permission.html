@@ -1,0 +1,241 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1.0,user-scalable=no">
+<link rel="stylesheet" type="text/css" href="static/h-ui/css/H-ui.min.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/H-ui.admin.css">
+<link rel="stylesheet" type="text/css" href="lib/Hui-iconfont/1.0.8/iconfont.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/skin/default/skin.css" id="skin">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/style.css">
+<title>权限管理</title>
+</head>
+<body>
+<nav class="breadcrumb"><i class="Hui-iconfont">&#xe67f;</i> 首页 <span class="c-gray en">&gt;</span> 权限管理 <a class="btn btn-success radius r" style="line-height:1.6em;margin-top:3px" href="javascript:location.replace(location.href);" title="刷新"><i class="Hui-iconfont">&#xe68f;</i></a></nav>
+<div class="page-container">
+  <div class="cl pd-5 bg-1 bk-gray mt-20">
+    <span class="l"><a href="javascript:;" id="addBtn" class="btn btn-primary radius"><i class="Hui-iconfont">&#xe600;</i> 添加权限</a></span>
+    <span class="r">菜单与操作权限节点</span>
+  </div>
+  <div class="mt-20">
+    <table class="table table-border table-bordered table-bg table-hover">
+      <thead>
+        <tr class="text-c">
+          <th width="60">ID</th>
+          <th>权限名称</th>
+          <th width="180">权限标识</th>
+          <th width="90">类型</th>
+          <th width="160">菜单路径</th>
+          <th width="80">排序</th>
+          <th width="220">操作</th>
+        </tr>
+      </thead>
+      <tbody id="permissionBody">
+        <tr><td colspan="7" class="text-c c-gray">加载中...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script type="text/javascript" src="lib/jquery/1.9.1/jquery.min.js"></script>
+<script type="text/javascript" src="lib/layer/2.4/layer.js"></script>
+<script type="text/javascript" src="static/h-ui/js/H-ui.min.js"></script>
+<script type="text/javascript" src="static/h-ui.admin/js/H-ui.admin.js"></script>
+<script type="text/javascript" src="js/common.js"></script>
+<script type="text/javascript">
+$(function () {
+  if (!Admin.requireLogin()) {
+    return;
+  }
+
+  var tree = [];
+  var list = [];
+  var canSave = Admin.hasPerm('permission.save');
+  var canDelete = Admin.hasPerm('permission.delete');
+
+  if (!canSave) {
+    $('#addBtn').remove();
+  }
+
+  function load() {
+    Admin.get('/permissions', {}, function (data) {
+      tree = data.tree || [];
+      list = data.list || [];
+
+      var $body = $('#permissionBody').empty();
+
+      if (!tree.length) {
+        $body.html('<tr><td colspan="7" class="text-c c-gray">暂无权限节点</td></tr>');
+        return;
+      }
+
+      $.each(tree, function (i, menu) {
+        $body.append(renderRow(menu, 0));
+
+        $.each(menu.children || [], function (j, action) {
+          $body.append(renderRow(action, 1));
+        });
+      });
+    });
+  }
+
+  function renderRow(item, level) {
+    var name = level === 1
+      ? '&nbsp;&nbsp;&nbsp;&nbsp;└ ' + Admin.escape(item.name)
+      : '<strong>' + Admin.escape(item.name) + '</strong>';
+    var typeHtml = item.type === 'menu'
+      ? '<span class="label label-primary radius">菜单</span>'
+      : '<span class="label label-default radius">操作</span>';
+    var actions = '';
+
+    if (canSave) {
+      if (item.type === 'menu') {
+        actions += '<a href="javascript:;" class="btn btn-primary radius size-S mr-5" data-add-child="' + item.id + '">添加操作权限</a>';
+      }
+      actions += '<a href="javascript:;" class="btn btn-default radius size-S" data-edit="' + item.id + '">编辑</a> ';
+    }
+
+    if (canDelete) {
+      actions += '<a href="javascript:;" class="btn btn-danger radius size-S ml-5" data-delete="' + item.id + '">删除</a>';
+    }
+
+    return '<tr class="text-c">'
+      + '<td>' + item.id + '</td>'
+      + '<td class="text-l">' + name + '</td>'
+      + '<td><code>' + Admin.escape(item.code) + '</code></td>'
+      + '<td>' + typeHtml + '</td>'
+      + '<td>' + Admin.escape(item.path || '-') + '</td>'
+      + '<td>' + item.sort + '</td>'
+      + '<td>' + actions + '</td>'
+      + '</tr>';
+  }
+
+  function openForm(item, parentId) {
+    var isEdit = !!item;
+    var html = '<div style="padding:20px 20px 0 0;">'
+      + '<form class="form form-horizontal" id="permissionForm">'
+      + '<div class="row cl"><label class="form-label col-xs-3">上级权限：</label><div class="formControls col-xs-8"><span class="select-box radius"><select id="pParent" class="select"><option value="">顶级菜单</option></select></span></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3"><span class="c-red">*</span> 权限名称：</label><div class="formControls col-xs-8"><input type="text" id="pName" class="input-text radius" maxlength="50"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3"><span class="c-red">*</span> 权限标识：</label><div class="formControls col-xs-8"><input type="text" id="pCode" class="input-text radius" maxlength="80" placeholder="例如 goods 或 goods.save"><span class="c-gray">只能使用小写字母、数字、下划线和点</span></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3"><span class="c-red">*</span> 类型：</label><div class="formControls col-xs-8"><span class="select-box radius"><select id="pType" class="select"><option value="menu">菜单</option><option value="action">操作</option></select></span></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3">菜单路径：</label><div class="formControls col-xs-8"><input type="text" id="pPath" class="input-text radius" maxlength="120" placeholder="例如 goods.html（仅菜单需要）"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3">菜单图标：</label><div class="formControls col-xs-8"><input type="text" id="pIcon" class="input-text radius" maxlength="30" placeholder="例如 &#xe620;（仅菜单需要）"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3">排序：</label><div class="formControls col-xs-8"><input type="number" id="pSort" class="input-text radius" value="0" min="0"></div></div>'
+      + '</form></div>';
+
+    var index = layer.open({
+      type: 1,
+      title: isEdit ? '编辑权限' : '添加权限',
+      area: ['640px', '560px'],
+      content: html,
+      btn: ['保存', '取消'],
+      yes: function () {
+        var name = $.trim($('#pName').val());
+        var code = $.trim($('#pCode').val());
+
+        if (!name) {
+          layer.msg('请输入权限名称', { icon: 5 });
+          return;
+        }
+
+        if (!code) {
+          layer.msg('请输入权限标识', { icon: 5 });
+          return;
+        }
+
+        var payload = {
+          parent_id: $('#pParent').val() || '',
+          name: name,
+          code: code,
+          type: $('#pType').val(),
+          path: $.trim($('#pPath').val()),
+          icon: $.trim($('#pIcon').val()),
+          sort: parseInt($('#pSort').val(), 10) || 0
+        };
+
+        if (isEdit) {
+          payload.id = item.id;
+        }
+
+        Admin.post('/permissions/save', payload, function () {
+          layer.close(index);
+          layer.msg('保存成功', { icon: 1 });
+          load();
+        });
+      }
+    });
+
+    $.each(list, function (i, permission) {
+      if (permission.type !== 'menu') {
+        return;
+      }
+      if (isEdit && permission.id === item.id) {
+        return;
+      }
+      $('#pParent').append('<option value="' + permission.id + '">' + Admin.escape(permission.name) + '（' + Admin.escape(permission.code) + '）</option>');
+    });
+
+    if (isEdit) {
+      $('#pParent').val(item.parent_id || '');
+      $('#pName').val(item.name);
+      $('#pCode').val(item.code);
+      $('#pType').val(item.type);
+      $('#pPath').val(item.path || '');
+      $('#pIcon').val(item.icon || '');
+      $('#pSort').val(item.sort);
+    } else if (parentId) {
+      $('#pParent').val(String(parentId));
+      $('#pType').val('action');
+    }
+
+    $('#pType').on('change', function () {
+      var isMenu = this.value === 'menu';
+      $('#pPath').closest('.row').toggle(isMenu);
+      $('#pIcon').closest('.row').toggle(isMenu);
+    }).trigger('change');
+  }
+
+  $('#addBtn').on('click', function () {
+    openForm(null, null);
+  });
+
+  $('#permissionBody').on('click', '[data-add-child]', function () {
+    openForm(null, parseInt($(this).attr('data-add-child'), 10));
+  });
+
+  $('#permissionBody').on('click', '[data-edit]', function () {
+    var id = parseInt($(this).attr('data-edit'), 10);
+    var item = null;
+
+    $.each(list, function (i, permission) {
+      if (permission.id === id) {
+        item = permission;
+      }
+    });
+
+    if (!item) {
+      layer.msg('权限不存在', { icon: 5 });
+      return;
+    }
+
+    openForm(item, item.parent_id);
+  });
+
+  $('#permissionBody').on('click', '[data-delete]', function () {
+    var id = $(this).attr('data-delete');
+    layer.confirm('确认删除该权限吗？存在下级权限时无法删除。', function (index) {
+      Admin.post('/permissions/delete', { id: id }, function () {
+        layer.close(index);
+        layer.msg('删除成功', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  load();
+});
+</script>
+</body>
+</html>

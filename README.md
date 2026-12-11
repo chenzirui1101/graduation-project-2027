@@ -1,6 +1,6 @@
 # 微商城 WeiShop
 
-一个前后端分离的 PC 端商城项目，根据 `.doc` 中的需求文档实现。前端使用 Vue 3 + TypeScript + Ant Design Vue（antdv-next）+ Tailwind CSS，后端使用 Laravel 11 + MySQL 8。
+一个前后端分离的 PC 端商城项目，根据 `.doc` 中的需求文档实现。商城前端使用 Vue 3 + TypeScript + Ant Design Vue（antdv-next）+ Tailwind CSS，后端使用 Laravel 11 + MySQL 8，管理后台基于 H-ui.admin 模板开发。
 
 ## 功能清单
 
@@ -12,6 +12,7 @@
 - 订单：确认订单、收货地址选择、订单备注、创建订单、订单列表、订单详情、取消订单、模拟支付
 - 收货地址：列表、新增、编辑、删除、默认地址、下单时选择地址
 - 消息中心：店铺消息、系统通知（前端静态数据）
+- 管理后台：后台登录、图库管理、分类管理、商品管理、回收站、角色管理、权限管理（菜单 + 接口 RBAC）
 
 ## 界面预览
 
@@ -32,6 +33,7 @@
 | 端 | 技术 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vite 8、antdv-next、Tailwind CSS 4、Pinia、Vue Router、Axios |
+| 管理后台 | H-ui.admin、jQuery、Layer、原生 HTML/CSS |
 | 后端 | PHP 8.2+、Laravel 11、MySQL 8.0、Eloquent |
 
 ## 目录结构
@@ -40,13 +42,15 @@
 graduation-project-2027
 ├── .doc                      # 需求文档
 ├── backend                   # Laravel 11 后端
-│   ├── app/Http/Controllers/Api   # API 控制器
-│   ├── app/Http/Middleware        # token 登录中间件
-│   ├── app/Models                 # 模型
-│   ├── app/Support                # 统一响应
-│   ├── database/migrations        # 数据表
-│   ├── database/seeders           # 演示数据
-│   └── routes/api.php             # API 路由
+│   ├── app/Http/Controllers/Api       # 商城前台 API 控制器
+│   ├── app/Http/Controllers/Api/Admin # 管理后台 API 控制器
+│   ├── app/Http/Middleware            # token 登录、管理员认证与权限中间件
+│   ├── app/Models                     # 模型
+│   ├── app/Support                    # 统一响应
+│   ├── database/migrations            # 数据表（含角色、权限、图库）
+│   ├── database/seeders               # 演示数据与管理员权限数据
+│   ├── public/admin                   # H-ui.admin 管理后台页面
+│   └── routes/api.php                 # 前台 / 后台 API 路由
 └── frontend                  # Vue 3 前端
     ├── public/images|icon         # 图片素材
     └── src
@@ -118,7 +122,19 @@ npm run dev
 npm run build
 ```
 
+### 3. 访问管理后台
+
+后端启动后直接访问 [http://127.0.0.1:8000/admin/login.html](http://127.0.0.1:8000/admin/login.html)，管理后台页面由 Laravel 直接提供，与 API 同源，无需额外启动服务。
+
+| 账号 | 密码 | 角色 |
+| --- | --- | --- |
+| `admin` | `123456` | 超级管理员 |
+
+管理后台基于 H-ui.admin，包含图库管理、分类管理、商品管理、回收站、角色管理、权限管理。`AdminSeeder` 会初始化菜单/操作权限节点、超级管理员与运营管理员两个角色。
+
 ### 演示账号
+
+商城前台演示账号：
 
 | 用户名 | 密码 |
 | --- | --- |
@@ -148,6 +164,8 @@ npm run build
 
 登录成功后返回 `session_id`，前端保存在 `localStorage`，并在后续请求的请求头 `user` 中携带。
 
+管理后台接口统一前缀 `/api/admin`，登录成功返回 `token`，同样通过请求头 `user` 携带（兼容 `Authorization: Bearer`）。后台接口会校验账号 `is_admin = 1` 并按角色的菜单/操作权限做二次校验，未登录返回 `code = 0`，无操作权限返回 `code = 2`。
+
 ### 接口列表
 
 | 方法 | 路径 | 说明 | 登录 |
@@ -172,6 +190,34 @@ npm run build
 | POST | `/api/order/cancel` | 取消订单 | 是 |
 | POST | `/api/order/pay` | 模拟支付 | 是 |
 
+### 管理后台接口（`/api/admin`，均需管理员登录）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/admin/login` | 管理员登录（返回 `token`） |
+| GET | `/api/admin/me` | 当前管理员信息、角色、权限与菜单 |
+| POST | `/api/admin/logout` | 退出登录 |
+| GET | `/api/admin/permissions` | 权限节点树 |
+| POST | `/api/admin/permissions/save` | 新增 / 编辑权限 |
+| POST | `/api/admin/permissions/delete` | 删除权限 |
+| GET | `/api/admin/roles` | 角色列表（含权限 ID） |
+| POST | `/api/admin/roles/save` | 新增 / 编辑角色并分配权限 |
+| POST | `/api/admin/roles/delete` | 删除角色 |
+| GET | `/api/admin/galleries` | 图库列表（分页 / 关键词） |
+| POST | `/api/admin/galleries/upload` | 上传图片（multipart，字段 `file`） |
+| POST | `/api/admin/galleries/delete` | 删除图库图片（`ids` 数组） |
+| GET | `/api/admin/categories` | 分类树与管理列表 |
+| POST | `/api/admin/categories/save` | 新增 / 编辑分类 |
+| POST | `/api/admin/categories/delete` | 删除分类 |
+| GET | `/api/admin/goods` | 商品列表（分页 / 分类 / 状态 / 关键词） |
+| GET | `/api/admin/goods/show` | 商品详情（`id`，含相册） |
+| POST | `/api/admin/goods/save` | 新增 / 编辑商品（含相册） |
+| POST | `/api/admin/goods/status` | 商品上下架 |
+| POST | `/api/admin/goods/delete` | 删除商品（软删除进回收站） |
+| GET | `/api/admin/recycle/goods` | 回收站商品列表 |
+| POST | `/api/admin/recycle/goods/restore` | 还原商品 |
+| POST | `/api/admin/recycle/goods/force-delete` | 彻底删除商品 |
+
 ## Mock 开关
 
 每个接口模块都包含 `index.ts`、`mock.ts`、`model.d.ts`。在 `src/api/<模块>/index.ts` 顶部：
@@ -189,3 +235,6 @@ const USE_MOCK = false
 - 购物车、登录状态均保存在浏览器 `localStorage`。
 - 商品详情内容支持 HTML；订单创建时会校验库存并在事务中扣减库存，取消订单会恢复库存。
 - 后端登录令牌为自定义 token（`user_tokens` 表），通过请求头 `user` 传递，未使用 Laravel Session / Sanctum。
+- 管理员与商城用户共用 `users` 表，`is_admin = 1` 表示后台管理员，`role_id` 关联角色；角色与权限通过 `roles`、`permissions`、`role_permission` 三张表维护。
+- 商品删除为软删除（`deleted_at`），商城前台自动过滤，管理后台可在回收站还原或彻底删除。
+- 图库图片保存在 `backend/public/uploads/gallery`，单张限制 5MB，支持 jpg/png/gif/webp；被商品引用的图片禁止删除。

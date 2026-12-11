@@ -1,0 +1,242 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<link rel="stylesheet" type="text/css" href="static/h-ui/css/H-ui.min.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/H-ui.admin.css">
+<link rel="stylesheet" type="text/css" href="lib/Hui-iconfont/1.0.8/iconfont.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/skin/default/skin.css" id="skin">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/style.css">
+<title>分类管理</title>
+</head>
+<body>
+<nav class="breadcrumb"><i class="Hui-iconfont">&#xe67f;</i> 首页 <span class="c-gray en">&gt;</span> 分类管理 <a class="btn btn-success radius r" style="line-height:1.6em;margin-top:3px" href="javascript:location.replace(location.href);" title="刷新"><i class="Hui-iconfont">&#xe68f;</i></a></nav>
+<div class="page-container">
+  <div class="cl pd-5 bg-1 bk-gray mt-20">
+    <span class="l">
+      <a href="javascript:;" id="addBtn" class="btn btn-primary radius"><i class="Hui-iconfont">&#xe600;</i> 添加一级分类</a>
+    </span>
+    <span class="r">共有一级分类：<strong id="topCount">0</strong> 个</span>
+  </div>
+  <div class="mt-20">
+    <table class="table table-border table-bordered table-bg table-hover">
+      <thead>
+        <tr class="text-c">
+          <th width="60">ID</th>
+          <th>分类名称</th>
+          <th width="120">图片</th>
+          <th width="80">排序</th>
+          <th width="100">状态</th>
+          <th width="100">商品数</th>
+          <th width="200">操作</th>
+        </tr>
+      </thead>
+      <tbody id="categoryBody">
+        <tr><td colspan="7" class="text-c c-gray">加载中...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script type="text/javascript" src="lib/jquery/1.9.1/jquery.min.js"></script>
+<script type="text/javascript" src="lib/layer/2.4/layer.js"></script>
+<script type="text/javascript" src="static/h-ui/js/H-ui.min.js"></script>
+<script type="text/javascript" src="static/h-ui.admin/js/H-ui.admin.js"></script>
+<script type="text/javascript" src="js/common.js"></script>
+<script type="text/javascript">
+$(function () {
+  if (!Admin.requireLogin()) {
+    return;
+  }
+
+  var categories = [];
+  var canSave = Admin.hasPerm('category.save');
+  var canDelete = Admin.hasPerm('category.delete');
+
+  if (!canSave) {
+    $('#addBtn').remove();
+  }
+
+  function load() {
+    Admin.get('/categories', {}, function (data) {
+      categories = data.list || [];
+      var tree = data.tree || [];
+      var $body = $('#categoryBody').empty();
+
+      $('#topCount').text(tree.length);
+
+      if (!tree.length) {
+        $body.html('<tr><td colspan="7" class="text-c c-gray">暂无分类</td></tr>');
+        return;
+      }
+
+      $.each(tree, function (i, parent) {
+        $body.append(renderRow(parent, 0));
+
+        $.each(parent.children || [], function (j, child) {
+          $body.append(renderRow(child, 1));
+        });
+      });
+    });
+  }
+
+  function renderRow(item, level) {
+    var name = level === 1 ? '&nbsp;&nbsp;&nbsp;&nbsp;└ ' + Admin.escape(item.name) : '<strong>' + Admin.escape(item.name) + '</strong>';
+    var image = item.image ? '<img src="' + Admin.escape(item.image) + '" style="width:80px;height:56px;object-fit:cover;border:1px solid #e3e3e3;">' : '<span class="c-gray">-</span>';
+    var status = item.is_active ? '<span class="label label-success radius">启用</span>' : '<span class="label label-default radius">停用</span>';
+    var actions = '';
+
+    if (canSave) {
+      if (level === 0) {
+        actions += '<a href="javascript:;" class="btn btn-primary radius size-S mr-5" data-add-child="' + item.id + '">添加子分类</a>';
+      }
+      actions += '<a href="javascript:;" class="btn btn-default radius size-S" data-edit="' + item.id + '">编辑</a> ';
+    }
+
+    if (canDelete) {
+      actions += '<a href="javascript:;" class="btn btn-danger radius size-S ml-5" data-delete="' + item.id + '">删除</a>';
+    }
+
+    return '<tr class="text-c">'
+      + '<td>' + item.id + '</td>'
+      + '<td class="text-l">' + name + '</td>'
+      + '<td>' + image + '</td>'
+      + '<td>' + item.sort + '</td>'
+      + '<td>' + status + '</td>'
+      + '<td>' + item.goods_count + '</td>'
+      + '<td>' + actions + '</td>'
+      + '</tr>';
+  }
+
+  function openForm(item, parentId) {
+    var isEdit = !!item;
+    var html = '<form class="form form-horizontal" id="categoryForm" style="padding:20px 20px 0 0;">'
+      + '<div class="row cl"><label class="form-label col-xs-3">上级分类：</label><div class="formControls col-xs-8"><select id="formParent" class="select radius"></select></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3"><span class="c-red">*</span> 分类名称：</label><div class="formControls col-xs-8"><input type="text" id="formName" class="input-text radius" maxlength="60" placeholder="请输入分类名称"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3">分类图片：</label><div class="formControls col-xs-8"><input type="text" id="formImage" class="input-text radius" readonly placeholder="点击“从图库选择”"><div class="mt-10"><a href="javascript:;" id="pickImage" class="btn btn-default radius size-S">从图库选择</a> <a href="javascript:;" id="clearImage" class="btn btn-default radius size-S">清空</a></div><div id="imagePreview" class="mt-10"></div></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3">排序：</label><div class="formControls col-xs-8"><input type="number" id="formSort" class="input-text radius" value="0" min="0"></div></div>'
+      + '<div class="row cl"><label class="form-label col-xs-3">状态：</label><div class="formControls col-xs-8"><span class="select-box radius"><select id="formStatus" class="select"><option value="1">启用</option><option value="0">停用</option></select></span></div></div>'
+      + '</form>';
+
+    var index = layer.open({
+      type: 1,
+      title: isEdit ? '编辑分类' : '添加分类',
+      area: ['620px', '560px'],
+      content: html,
+      btn: ['保存', '取消'],
+      yes: function () {
+        var name = $.trim($('#formName').val());
+
+        if (!name) {
+          layer.msg('请输入分类名称', { icon: 5 });
+          return;
+        }
+
+        var payload = {
+          name: name,
+          parent_id: $('#formParent').val() || '',
+          image: $('#formImage').val(),
+          sort: parseInt($('#formSort').val(), 10) || 0,
+          is_active: $('#formStatus').val()
+        };
+
+        if (isEdit) {
+          payload.id = item.id;
+        }
+
+        Admin.post('/categories/save', payload, function () {
+          layer.close(index);
+          layer.msg('保存成功', { icon: 1 });
+          load();
+        });
+      }
+    });
+
+    var $parent = $('#formParent').append('<option value="">顶级分类</option>');
+
+    $.each(categories, function (i, category) {
+      if (category.parent_id !== null || (isEdit && category.id === item.id)) {
+        return;
+      }
+      $parent.append('<option value="' + category.id + '">' + Admin.escape(category.name) + '</option>');
+    });
+
+    if (isEdit) {
+      $('#formParent').val(item.parent_id || '');
+      $('#formName').val(item.name);
+      $('#formImage').val(item.image || '');
+      $('#formSort').val(item.sort);
+      $('#formStatus').val(item.is_active ? '1' : '0');
+    } else if (parentId) {
+      $('#formParent').val(String(parentId));
+    }
+
+    updatePreview();
+
+    function updatePreview() {
+      var src = $('#formImage').val();
+      $('#imagePreview').html(src ? '<img src="' + Admin.escape(src) + '" style="width:120px;height:80px;object-fit:cover;border:1px solid #e3e3e3;">' : '');
+    }
+
+    $('#pickImage').on('click', function () {
+      Admin.pickGallery(function (path) {
+        $('#formImage').val(path);
+        updatePreview();
+      });
+    });
+
+    $('#clearImage').on('click', function () {
+      $('#formImage').val('');
+      updatePreview();
+    });
+
+    if (isEdit) {
+      $('#formParent').prop('disabled', (item.children || []).length > 0);
+    }
+  }
+
+  $('#addBtn').on('click', function () {
+    openForm(null, null);
+  });
+
+  $('#categoryBody').on('click', '[data-add-child]', function () {
+    openForm(null, parseInt($(this).attr('data-add-child'), 10));
+  });
+
+  $('#categoryBody').on('click', '[data-edit]', function () {
+    var id = parseInt($(this).attr('data-edit'), 10);
+    var item = null;
+
+    $.each(categories, function (i, category) {
+      if (category.id === id) {
+        item = category;
+      }
+    });
+
+    if (!item) {
+      layer.msg('分类不存在', { icon: 5 });
+      return;
+    }
+
+    openForm(item, item.parent_id);
+  });
+
+  $('#categoryBody').on('click', '[data-delete]', function () {
+    var id = $(this).attr('data-delete');
+    layer.confirm('确认删除该分类吗？分类下有商品或子分类时无法删除。', function (index) {
+      Admin.post('/categories/delete', { id: id }, function () {
+        layer.close(index);
+        layer.msg('删除成功', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  load();
+});
+</script>
+</body>
+</html>

@@ -12,5 +12,7 @@
 # 本地开发辅助文件
 .shots/
 .tools/
+.screenshots/
+.trae-html-share-packages/
 backend/composer-install.log
 .doc/_txt/

@@ -1,0 +1,202 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<link rel="stylesheet" type="text/css" href="static/h-ui/css/H-ui.min.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/H-ui.admin.css">
+<link rel="stylesheet" type="text/css" href="lib/Hui-iconfont/1.0.8/iconfont.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/skin/default/skin.css" id="skin">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/style.css">
+<title>图库管理</title>
+</head>
+<body>
+<nav class="breadcrumb"><i class="Hui-iconfont">&#xe67f;</i> 首页 <span class="c-gray en">&gt;</span> 图库管理 <a class="btn btn-success radius r" style="line-height:1.6em;margin-top:3px" href="javascript:location.replace(location.href);" title="刷新"><i class="Hui-iconfont">&#xe68f;</i></a></nav>
+<div class="page-container">
+  <div class="text-c mb-20">
+    <input type="text" id="keyword" class="input-text radius" placeholder="图片名称" style="width:240px;">
+    <button type="button" id="searchBtn" class="btn btn-success radius"><i class="Hui-iconfont">&#xe665;</i> 搜索</button>
+  </div>
+  <div class="cl pd-5 bg-1 bk-gray mt-20">
+    <span class="l">
+      <a href="javascript:;" id="batchDeleteBtn" class="btn btn-danger radius"><i class="Hui-iconfont">&#xe6e2;</i> 批量删除</a>
+      <a href="javascript:;" id="uploadBtn" class="btn btn-primary radius"><i class="Hui-iconfont">&#xe600;</i> 上传图片</a>
+      <input type="file" id="fileInput" accept="image/*" multiple style="display:none;">
+    </span>
+    <span class="r">共有图片：<strong id="totalText">0</strong> 张</span>
+  </div>
+  <div class="mt-20">
+    <table class="table table-border table-bordered table-bg table-hover">
+      <thead>
+        <tr class="text-c">
+          <th width="40"><input type="checkbox" id="checkAll"></th>
+          <th width="60">ID</th>
+          <th width="140">图片</th>
+          <th>名称</th>
+          <th width="100">大小</th>
+          <th width="160">上传时间</th>
+          <th width="160">操作</th>
+        </tr>
+      </thead>
+      <tbody id="galleryBody">
+        <tr><td colspan="7" class="text-c c-gray">加载中...</td></tr>
+      </tbody>
+    </table>
+    <div id="pager" class="text-c mt-20"></div>
+  </div>
+</div>
+
+<script type="text/javascript" src="lib/jquery/1.9.1/jquery.min.js"></script>
+<script type="text/javascript" src="lib/layer/2.4/layer.js"></script>
+<script type="text/javascript" src="static/h-ui/js/H-ui.min.js"></script>
+<script type="text/javascript" src="static/h-ui.admin/js/H-ui.admin.js"></script>
+<script type="text/javascript" src="js/common.js"></script>
+<script type="text/javascript">
+$(function () {
+  if (!Admin.requireLogin()) {
+    return;
+  }
+
+  var page = 1;
+  var pageSize = 20;
+  var keyword = '';
+
+  if (!Admin.hasPerm('gallery.upload')) {
+    $('#uploadBtn').remove();
+  }
+  if (!Admin.hasPerm('gallery.delete')) {
+    $('#batchDeleteBtn').remove();
+  }
+
+  function load() {
+    Admin.get('/galleries', { page: page, page_size: pageSize, keyword: keyword }, function (data) {
+      var items = data.items || [];
+      var $body = $('#galleryBody').empty();
+
+      $('#totalText').text(data.total);
+
+      if (!items.length) {
+        $body.html('<tr><td colspan="7" class="text-c c-gray">暂无图片</td></tr>');
+      }
+
+      $.each(items, function (i, item) {
+        var actions = '<a href="javascript:;" class="btn btn-default radius size-S" data-copy="' + Admin.escape(item.path) + '">复制路径</a>';
+        if (Admin.hasPerm('gallery.delete')) {
+          actions += ' <a href="javascript:;" class="btn btn-danger radius size-S" data-delete="' + item.id + '">删除</a>';
+        }
+
+        var $tr = $('<tr class="text-c"></tr>');
+        $tr.append('<td><input type="checkbox" class="check-item" value="' + item.id + '"></td>');
+        $tr.append('<td>' + item.id + '</td>');
+        $tr.append('<td><img src="' + Admin.escape(item.path) + '" style="width:100px;height:70px;object-fit:cover;border:1px solid #e3e3e3;"></td>');
+        $tr.append('<td class="text-l">' + Admin.escape(item.name) + '<div class="c-gray" style="font-size:12px;">' + Admin.escape(item.path) + '</div></td>');
+        $tr.append('<td>' + Admin.fileSize(item.size) + '</td>');
+        $tr.append('<td>' + Admin.escape(item.created_at) + '</td>');
+        $tr.append('<td>' + actions + '</td>');
+        $body.append($tr);
+      });
+
+      Admin.renderPager('#pager', data.total, data.page, data.page_size, function (next) {
+        page = next;
+        load();
+      });
+    });
+  }
+
+  $('#searchBtn').on('click', function () {
+    keyword = $.trim($('#keyword').val());
+    page = 1;
+    load();
+  });
+
+  $('#keyword').on('keydown', function (e) {
+    if (e.keyCode === 13) {
+      $('#searchBtn').trigger('click');
+    }
+  });
+
+  $('#checkAll').on('click', function () {
+    $('.check-item').prop('checked', this.checked);
+  });
+
+  $('#galleryBody').on('click', '[data-copy]', function () {
+    var text = $(this).attr('data-copy');
+    var $temp = $('<input type="text">').val(text).appendTo('body').select();
+    document.execCommand('copy');
+    $temp.remove();
+    layer.msg('路径已复制：' + text, { icon: 1, time: 1500 });
+  });
+
+  $('#galleryBody').on('click', '[data-delete]', function () {
+    var id = $(this).attr('data-delete');
+    layer.confirm('确认删除该图片吗？', function (index) {
+      Admin.post('/galleries/delete', { ids: [id] }, function () {
+        layer.close(index);
+        layer.msg('删除成功', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  $('#batchDeleteBtn').on('click', function () {
+    var ids = $('.check-item:checked').map(function () { return parseInt(this.value, 10); }).get();
+
+    if (!ids.length) {
+      layer.msg('请先选择要删除的图片', { icon: 5 });
+      return;
+    }
+
+    layer.confirm('确认删除选中的 ' + ids.length + ' 张图片吗？', function (index) {
+      Admin.post('/galleries/delete', { ids: ids }, function () {
+        layer.close(index);
+        layer.msg('删除成功', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  $('#uploadBtn').on('click', function () {
+    $('#fileInput').trigger('click');
+  });
+
+  $('#fileInput').on('change', function () {
+    var files = Array.prototype.slice.call(this.files || []);
+
+    if (!files.length) {
+      return;
+    }
+
+    var loading = layer.msg('正在上传 0/' + files.length, { icon: 16, time: 0, shade: 0.1 });
+    var index = 0;
+
+    function next() {
+      if (index >= files.length) {
+        layer.close(loading);
+        layer.msg('上传完成', { icon: 1 });
+        page = 1;
+        load();
+        return;
+      }
+
+      Admin.upload(files[index], function () {
+        index++;
+        layer.close(loading);
+        loading = layer.msg('正在上传 ' + index + '/' + files.length, { icon: 16, time: 0, shade: 0.1 });
+        next();
+      }, function (res) {
+        layer.close(loading);
+        layer.msg(res.msg || '上传失败', { icon: 5, time: 2000 });
+      });
+    }
+
+    next();
+    this.value = '';
+  });
+
+  load();
+});
+</script>
+</body>
+</html>

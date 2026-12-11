@@ -1,0 +1,144 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<link rel="stylesheet" type="text/css" href="static/h-ui/css/H-ui.min.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/H-ui.admin.css">
+<link rel="stylesheet" type="text/css" href="lib/Hui-iconfont/1.0.8/iconfont.css">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/skin/default/skin.css" id="skin">
+<link rel="stylesheet" type="text/css" href="static/h-ui.admin/css/style.css">
+<title>回收站</title>
+</head>
+<body>
+<nav class="breadcrumb"><i class="Hui-iconfont">&#xe67f;</i> 首页 <span class="c-gray en">&gt;</span> 回收站 <a class="btn btn-success radius r" style="line-height:1.6em;margin-top:3px" href="javascript:location.replace(location.href);" title="刷新"><i class="Hui-iconfont">&#xe68f;</i></a></nav>
+<div class="page-container">
+  <div class="text-c mb-20">
+    <input type="text" id="keyword" class="input-text radius" placeholder="商品名称" style="width:240px;">
+    <button type="button" id="searchBtn" class="btn btn-success radius"><i class="Hui-iconfont">&#xe665;</i> 搜索</button>
+  </div>
+  <div class="cl pd-5 bg-1 bk-gray mt-20">
+    <span class="l c-gray">回收站中的商品不会在前台展示，可还原或彻底删除。</span>
+    <span class="r">共 <strong id="totalText">0</strong> 件</span>
+  </div>
+  <div class="mt-20">
+    <table class="table table-border table-bordered table-bg table-hover">
+      <thead>
+        <tr class="text-c">
+          <th width="60">ID</th>
+          <th width="90">主图</th>
+          <th>商品名称</th>
+          <th width="120">分类</th>
+          <th width="90">价格</th>
+          <th width="80">库存</th>
+          <th width="160">删除时间</th>
+          <th width="200">操作</th>
+        </tr>
+      </thead>
+      <tbody id="recycleBody">
+        <tr><td colspan="8" class="text-c c-gray">加载中...</td></tr>
+      </tbody>
+    </table>
+    <div id="pager" class="text-c mt-20"></div>
+  </div>
+</div>
+
+<script type="text/javascript" src="lib/jquery/1.9.1/jquery.min.js"></script>
+<script type="text/javascript" src="lib/layer/2.4/layer.js"></script>
+<script type="text/javascript" src="static/h-ui/js/H-ui.min.js"></script>
+<script type="text/javascript" src="static/h-ui.admin/js/H-ui.admin.js"></script>
+<script type="text/javascript" src="js/common.js"></script>
+<script type="text/javascript">
+$(function () {
+  if (!Admin.requireLogin()) {
+    return;
+  }
+
+  var page = 1;
+  var pageSize = 15;
+  var keyword = '';
+  var canRestore = Admin.hasPerm('recycle.restore');
+  var canDelete = Admin.hasPerm('recycle.delete');
+
+  function load() {
+    Admin.get('/recycle/goods', { page: page, page_size: pageSize, keyword: keyword }, function (data) {
+      var items = data.items || [];
+      var $body = $('#recycleBody').empty();
+
+      $('#totalText').text(data.total);
+
+      if (!items.length) {
+        $body.html('<tr><td colspan="8" class="text-c c-gray">回收站是空的</td></tr>');
+      }
+
+      $.each(items, function (i, item) {
+        var actions = '';
+
+        if (canRestore) {
+          actions += '<a href="javascript:;" class="btn btn-primary radius size-S" data-restore="' + item.id + '">还原</a> ';
+        }
+
+        if (canDelete) {
+          actions += '<a href="javascript:;" class="btn btn-danger radius size-S" data-force="' + item.id + '">彻底删除</a>';
+        }
+
+        var $tr = $('<tr class="text-c"></tr>');
+        $tr.append('<td>' + item.id + '</td>');
+        $tr.append('<td><img src="' + Admin.escape(item.image) + '" style="width:70px;height:50px;object-fit:cover;border:1px solid #e3e3e3;"></td>');
+        $tr.append('<td class="text-l">' + Admin.escape(item.name) + '</td>');
+        $tr.append('<td>' + Admin.escape(item.category_name || '-') + '</td>');
+        $tr.append('<td>￥' + Number(item.price).toFixed(2) + '</td>');
+        $tr.append('<td>' + item.num + '</td>');
+        $tr.append('<td>' + Admin.escape(item.deleted_at) + '</td>');
+        $tr.append('<td>' + actions + '</td>');
+        $body.append($tr);
+      });
+
+      Admin.renderPager('#pager', data.total, data.page, data.page_size, function (next) {
+        page = next;
+        load();
+      });
+    });
+  }
+
+  $('#searchBtn').on('click', function () {
+    keyword = $.trim($('#keyword').val());
+    page = 1;
+    load();
+  });
+
+  $('#keyword').on('keydown', function (e) {
+    if (e.keyCode === 13) {
+      $('#searchBtn').trigger('click');
+    }
+  });
+
+  $('#recycleBody').on('click', '[data-restore]', function () {
+    var id = $(this).attr('data-restore');
+    layer.confirm('确认还原该商品吗？', function (index) {
+      Admin.post('/recycle/goods/restore', { id: id }, function () {
+        layer.close(index);
+        layer.msg('还原成功', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  $('#recycleBody').on('click', '[data-force]', function () {
+    var id = $(this).attr('data-force');
+    layer.confirm('彻底删除后无法恢复，确认继续吗？', function (index) {
+      Admin.post('/recycle/goods/force-delete', { id: id }, function () {
+        layer.close(index);
+        layer.msg('已彻底删除', { icon: 1 });
+        load();
+      });
+    });
+  });
+
+  load();
+});
+</script>
+</body>
+</html>
